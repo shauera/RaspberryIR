@@ -23,7 +23,7 @@
             "console": "integratedTerminal",            
             "justMyCode": true,
             "args": [
-                "-p", "-g17", "-flight_remote_control.ircodes", "livingRoomArea",
+                "-p", "-g17", "-farchive/light_remote_control.ircodes", "livingRoomArea",
             ]
         },
         {
@@ -34,7 +34,7 @@
             "console": "integratedTerminal",            
             "justMyCode": true,
             "args": [
-                "-p", "-g17", "-fAC.ircodes", "acMainOff",
+                "-p", "-g17", "-farchive/AC.ircodes", "acMainOff",
             ]
         },
         {

@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include "irslinger.h"
+#include "../ir-slinger/irslinger.h"
 
 int main(int argc, char *argv[])
 {
@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
 	int zeroPulse = 562;             // The duration of a pulse in microseconds when sending a logical 0
 	int oneGap = 1688;               // The duration of the gap in microseconds when sending a logical 1
 	int zeroGap = 562;               // The duration of the gap in microseconds when sending a logical 0
-	int sendTrailingPulse = 0;       // 1 = Send a trailing pulse with duration equal to "onePulse"
+	int sendTrailingPulse = 1;       // 1 = Send a trailing pulse with duration equal to "onePulse"
 	                                 // 0 = Don't send a trailing pulse
 
 	int result = irSling(
