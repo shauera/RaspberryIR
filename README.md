@@ -101,7 +101,7 @@ sudo pigpiod
 python3 archive/irSend-v1.py
 ```
 
-The C test was compiled inside a clone of [ir-slinger](https://github.com/bschwind/ir-slinger). `archive/test.c` includes `../ir-slinger/irslinger.h`, so the clone sits next to this repo. `a.out` is already ignored by `*.out`.
+The shell history compiled `test.c` inside a clone of [ir-slinger](https://github.com/bschwind/ir-slinger) (`gcc test.c -lm -lpigpio -pthread -lrt`, then `sudo ./a.out`). The January 2023 copy in `archive/test.c` includes `../ir-slinger/irslinger.h`, so that file is built from this repo with the clone next to it. `a.out` is already ignored by `*.out`.
 
 ```bash
 git clone https://github.com/bschwind/ir-slinger.git
