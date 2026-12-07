@@ -8,7 +8,7 @@ Raspberry Pi side of [HomeControl](https://github.com/shauera/HomeControl). The 
 
 The authoritative IR codes live in the Firebase Realtime Database at `/ir_codes`. Backup export and restore instructions are in [HomeControl](https://github.com/shauera/HomeControl), section "Backing up and restoring IR codes" (`database/ir_codes.rtdb.json`). The listener always gets timings in the Pub/Sub message, so `AllCodesCombined.ircodes` is the fallback code store and is only read for manual playback with `irrp.py`. The file uses the names `allOn` and `allOff` where the database uses keys `1` and `2`.
 
-`irrp.py` is the recorder and transmitter. Early experiments — the first receiver and sender, the ir-slinger C test, and the original recordings — are in [`archive/`](archive/README.md).
+`irrp.py` is the recorder and transmitter. Older experiments, ir-slinger notes, and the original recordings are in git history before this removal, at the merge of pull request #11 ([`03c98ee`](https://github.com/shauera/RaspberryIR/commit/03c98ee93a8b65a06ef27e382219d7bb4b8f3d35)).
 
 ## Useful commands
 
@@ -54,15 +54,13 @@ sudo ./x_pigpio
 
 ### pigpiod
 
-`irrp.py` and `archive/irSend-v1.py` talk to the pigpio daemon. Start it, confirm it, and stop it:
+`irrp.py` talks to the pigpio daemon. Start it, confirm it, and stop it:
 
 ```bash
 sudo pigpiod
 ps -ef | grep pig
 sudo killall pigpiod
 ```
-
-Stop `pigpiod` before the ir-slinger binary below. That program opens the same peripherals itself.
 
 ### Record and play IR codes
 
@@ -71,7 +69,6 @@ Transmitter GPIO on this Pi is 17. The VS Code record config uses receiver GPIO 
 ```bash
 python3 irrp.py -r -g27 -frecordings.txt newRecording
 python3 irrp.py -p -g17 -fAllCodesCombined.ircodes allOn
-python3 irrp.py -p -g17 -farchive/light_remote_control.ircodes livingRoomArea
 ```
 
 ### Listener service
@@ -88,23 +85,3 @@ journalctl -u ir-controller.service
 ```
 
 Copy and enable are the steps in `startup_systemd/README.md`. The unit file's working directory has to match the checkout on the Pi.
-
-### Early scripts and ir-slinger
-
-RPi.GPIO was installed for the blink test. The shell history then ran the Python experiments with `/bin/python` from `~/MyProjects/python/blinkingLed/` (now `archive/`):
-
-```bash
-sudo apt-get install rpi.gpio
-python3 archive/HelloWorld.py
-python3 archive/irPickup-v1.py
-sudo pigpiod
-python3 archive/irSend-v1.py
-```
-
-The shell history compiled `test.c` inside a clone of [ir-slinger](https://github.com/bschwind/ir-slinger) (`gcc test.c -lm -lpigpio -pthread -lrt`, then `sudo ./a.out`). The January 2023 copy in `archive/test.c` includes `../ir-slinger/irslinger.h`, so that file is built from this repo with the clone next to it. `a.out` is already ignored by `*.out`.
-
-```bash
-git clone https://github.com/bschwind/ir-slinger.git
-gcc test.c -lm -lpigpio -pthread -lrt
-sudo ./a.out
-```
