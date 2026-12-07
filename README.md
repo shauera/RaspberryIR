@@ -6,7 +6,7 @@ Raspberry Pi side of [HomeControl](https://github.com/shauera/HomeControl). The 
 
 `startup_systemd/ir-controller.service` starts `GooglePublishSubscribe.py` at boot. The unit's `ExecStart` is `/usr/bin/python` on that script, with working directory `/home/shalom/MyPojects/IRControl`. The script loads the gitignored subscriber key file `homecontrol_dde07_subscriber_private_key_on_rapsberry_pi`, subscribes to `projects/homecontrol-dde07/subscriptions/ControlCommands-sub`, and calls `irrp.main` to send on GPIO 17.
 
-The cloud normally puts raw timings in the message (those timings live in the Firebase Realtime Database). `AllCodesCombined.ircodes` is the fallback code store, used when a call does not pass timings.
+The authoritative IR codes live in the Firebase Realtime Database at `/ir_codes`. Backup export and restore instructions are in [HomeControl](https://github.com/shauera/HomeControl), section "Backing up and restoring IR codes" (`database/ir_codes.rtdb.json`). The listener always gets timings in the Pub/Sub message, so `AllCodesCombined.ircodes` is the fallback code store and is only read for manual playback with `irrp.py`. The file uses the names `allOn` and `allOff` where the database uses keys `1` and `2`.
 
 `irrp.py` is the recorder and transmitter. Early experiments — the first receiver and sender, the ir-slinger C test, and the original recordings — are in [`archive/`](archive/README.md).
 
@@ -66,7 +66,7 @@ Stop `pigpiod` before the ir-slinger binary below. That program opens the same p
 
 ### Record and play IR codes
 
-Transmitter GPIO on this Pi is 17. The VS Code record config uses receiver GPIO 27. Ids after `-f` are the codes to record or send. Playback reads the file when the listener does not pass timings.
+Transmitter GPIO on this Pi is 17. The VS Code record config uses receiver GPIO 27. Ids after `-f` are the codes to record or send. Manual playback reads `AllCodesCombined.ircodes`; the listener always sends the timings from the message instead.
 
 ```bash
 python3 irrp.py -r -g27 -frecordings.txt newRecording
