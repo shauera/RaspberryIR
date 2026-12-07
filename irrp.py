@@ -60,6 +60,8 @@ import json
 import os
 import argparse
 import sys
+import logging
+import threading
 
 import pigpio # http://abyz.co.uk/rpi/pigpio/python.html
 
@@ -83,6 +85,8 @@ CONFIRM        = not NO_CONFIRM
 TOLER_MIN      =  (100 - TOLERANCE) / 100.0
 TOLER_MAX      =  (100 + TOLERANCE) / 100.0
 IS_REDORD_MODE = False
+
+send_ir_lock = threading.Lock()
 
 def parse_arguments():
    parser = argparse.ArgumentParser()
@@ -381,158 +385,166 @@ def cbf(gpio, level, tick):
          in_code = False
          end_of_code()
 
-def main(is_record_mode, gpio_pin, file_name, code_ids):
-   if code_ids == None:
-      code_ids = IDS
+def send_code(code, pi, gpio_pin):
+   # Create wave
+   pi.set_mode(gpio_pin, pigpio.OUTPUT) # IR TX connected to this GPIO.
 
-   pi = pigpio.pi() # Connect to Pi.
+   pi.wave_add_new()
 
-   if not pi.connected:
-      exit(0)
+   emit_time = time.time()
+   
+   marks_wid = {}
+   spaces_wid = {}
 
-   if is_record_mode: # Record.
+   wave = [0]*len(code)
 
-      try:
-         f = open(file_name, "r")
-         records = json.load(f)
-         f.close()
-      except:
-         records = {}
+   for i in range(0, len(code)):
+      ci = code[i]
+      if i & 1: # Space
+         if ci not in spaces_wid:
+            pi.wave_add_generic([pigpio.pulse(0, 0, ci)])
+            spaces_wid[ci] = pi.wave_create()
+         wave[i] = spaces_wid[ci]
+      else: # Mark
+         if ci not in marks_wid:
+            wf = carrier(gpio_pin, FREQ, ci)
+            pi.wave_add_generic(wf)
+            marks_wid[ci] = pi.wave_create()
+         wave[i] = marks_wid[ci]
 
-      pi.set_mode(gpio_pin, pigpio.INPUT) # IR RX connected to this GPIO.
+   delay = emit_time - time.time()
 
-      pi.set_glitch_filter(gpio_pin, GLITCH) # Ignore glitches.
+   if delay > 0.0:
+      time.sleep(delay)
 
-      cb = pi.callback(gpio_pin, pigpio.EITHER_EDGE, cbf)
+   pi.wave_chain(wave)
 
-      # Process each id
+   if VERBOSE:
+      print("code: " + ','.join(map(str,code)))
 
-      print("Recording")
-      for code_id in code_ids:
-         print("Press key for '{}'".format(code_id))
-         code = []
-         fetching_code = True
-         while fetching_code:
-            time.sleep(0.1)
-         print("Okay")
-         time.sleep(0.5)
+   while pi.wave_tx_busy():
+      time.sleep(0.002)
 
-         if CONFIRM:
-            press_1 = code[:]
-            done = False
+   emit_time = time.time() + GAP_S
 
-            tries = 0
-            while not done:
-               print("Press key for '{}' to confirm".format(code_id))
-               code = []
-               fetching_code = True
-               while fetching_code:
-                  time.sleep(0.1)
-               press_2 = code[:]
-               the_same = compare(press_1, press_2)
-               if the_same:
-                  done = True
-                  records[code_id] = press_1[:]
-                  print("Okay")
-                  time.sleep(0.5)
-               else:
-                  tries += 1
-                  if tries <= 3:
-                     print("No match")
-                  else:
-                     print("Giving up on key '{}'".format(code_id))
-                     done = True
-                  time.sleep(0.5)
-         else: # No confirm.
-            records[code_id] = code[:]
+   for i in marks_wid:
+      pi.wave_delete(marks_wid[i])
 
-      pi.set_glitch_filter(gpio_pin, 0) # Cancel glitch filter.
-      pi.set_watchdog(gpio_pin, 0) # Cancel watchdog.
+   marks_wid = {}
 
-      tidy(records)
+   for i in spaces_wid:
+      pi.wave_delete(spaces_wid[i])
 
-      backup(file_name)
+   spaces_wid = {}
 
-      f = open(file_name, "w")
-      f.write(json.dumps(records, sort_keys=True).replace("],", "],\n")+"\n")
-      f.close()
+def main(is_record_mode, gpio_pin, file_name, code_ids, ir_code_strings):
+   with send_ir_lock:
+      logging.info("-------------- Entered Main ---------------------")
+      if code_ids == None:
+         code_ids = IDS
+   
+      pi = pigpio.pi() # Connect to Pi.
 
-   else: # Playback.
-
-      try:
-         f = open(file_name, "r")
-         print("Openning file: {}".format(file_name))
-      except:
-         print("Can't open: {}".format(file_name))
+      if not pi.connected:
          exit(0)
 
-      records = json.load(f)
+      if is_record_mode: # Record.
 
-      f.close()
+         try:
+            f = open(file_name, "r")
+            records = json.load(f)
+            f.close()
+         except:
+            records = {}
 
-      pi.set_mode(gpio_pin, pigpio.OUTPUT) # IR TX connected to this GPIO.
+         pi.set_mode(gpio_pin, pigpio.INPUT) # IR RX connected to this GPIO.
 
-      pi.wave_add_new()
+         pi.set_glitch_filter(gpio_pin, GLITCH) # Ignore glitches.
 
-      emit_time = time.time()
+         cb = pi.callback(gpio_pin, pigpio.EITHER_EDGE, cbf)
 
-      if VERBOSE:
-         print("Playing")
+         # Process each id
 
-      for code_id in code_ids:
-         if code_id in records:
+         print("Recording")
+         for code_id in code_ids:
+            print("Press key for '{}'".format(code_id))
+            code = []
+            fetching_code = True
+            while fetching_code:
+               time.sleep(0.1)
+            print("Okay")
+            time.sleep(0.5)
 
-            code = records[code_id]
+            if CONFIRM:
+               press_1 = code[:]
+               done = False
 
-            # Create wave
+               tries = 0
+               while not done:
+                  print("Press key for '{}' to confirm".format(code_id))
+                  code = []
+                  fetching_code = True
+                  while fetching_code:
+                     time.sleep(0.1)
+                  press_2 = code[:]
+                  the_same = compare(press_1, press_2)
+                  if the_same:
+                     done = True
+                     records[code_id] = press_1[:]
+                     print("Okay")
+                     time.sleep(0.5)
+                  else:
+                     tries += 1
+                     if tries <= 3:
+                        print("No match")
+                     else:
+                        print("Giving up on key '{}'".format(code_id))
+                        done = True
+                     time.sleep(0.5)
+            else: # No confirm.
+               records[code_id] = code[:]
 
-            marks_wid = {}
-            spaces_wid = {}
+         pi.set_glitch_filter(gpio_pin, 0) # Cancel glitch filter.
+         pi.set_watchdog(gpio_pin, 0) # Cancel watchdog.
 
-            wave = [0]*len(code)
+         tidy(records)
 
-            for i in range(0, len(code)):
-               ci = code[i]
-               if i & 1: # Space
-                  if ci not in spaces_wid:
-                     pi.wave_add_generic([pigpio.pulse(0, 0, ci)])
-                     spaces_wid[ci] = pi.wave_create()
-                  wave[i] = spaces_wid[ci]
-               else: # Mark
-                  if ci not in marks_wid:
-                     wf = carrier(gpio_pin, FREQ, ci)
-                     pi.wave_add_generic(wf)
-                     marks_wid[ci] = pi.wave_create()
-                  wave[i] = marks_wid[ci]
+         backup(file_name)
 
-            delay = emit_time - time.time()
+         f = open(file_name, "w")
+         f.write(json.dumps(records, sort_keys=True).replace("],", "],\n")+"\n")
+         f.close()
 
-            if delay > 0.0:
-               time.sleep(delay)
+      else: # Playback.
+         ir_codes = []
+         if ir_code_strings == None:
+            print("--- Openning file: {} ---".format(file_name))
+            try:            
+               f = open(file_name, "r")            
+            except:
+               print("Can't open: {}".format(file_name))
+               exit(0)
 
-            pi.wave_chain(wave)
-
-            if VERBOSE:
-               print("key " + code_id)
-
-            while pi.wave_tx_busy():
-               time.sleep(0.002)
-
-            emit_time = time.time() + GAP_S
-
-            for i in marks_wid:
-               pi.wave_delete(marks_wid[i])
-
-            marks_wid = {}
-
-            for i in spaces_wid:
-               pi.wave_delete(spaces_wid[i])
-
-            spaces_wid = {}
+            records = json.load(f)
+            f.close()
+            
+            for code_id in code_ids:
+               if code_id in records:
+                  ir_codes.append(records[code_id])
          else:
-            print("Id {} not found".format(code_id))
+            logging.info("--- Got direct code --- ")
+            for ir_code_str in ir_code_strings:
+               ir_codes.append(list(map(int, ir_code_str.split(','))))
 
-   pi.stop() # Disconnect from Pi.
+         if VERBOSE:
+            logging.info("Playing")
+
+         for ir_code in ir_codes:
+            send_code(ir_code, pi, gpio_pin)
+
+         logging.info("-------------- Finished sending ---------------------")
+
+         pi.stop() # Disconnect from Pi.
 
 if __name__ == '__main__':
    parse_arguments()
