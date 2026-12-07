@@ -437,7 +437,7 @@ def send_code(code, pi, gpio_pin):
 
    spaces_wid = {}
 
-def main(is_record_mode, gpio_pin, file_name, code_ids, ir_code_strings):
+def main(is_record_mode, gpio_pin, file_name, code_ids, ir_code_strings=None):
    with send_ir_lock:
       logging.info("-------------- Entered Main ---------------------")
       if code_ids == None:
