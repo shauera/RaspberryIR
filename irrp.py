@@ -66,7 +66,7 @@ import threading
 import pigpio # http://abyz.co.uk/rpi/pigpio/python.html
 
 GPIO       = 17
-FILE       = 'light_remote_control.ircodes'
+FILE       = 'archive/light_remote_control.ircodes'
 GLITCH     = 100
 PRE_MS     = 200
 POST_MS    = 15
